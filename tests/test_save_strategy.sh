@@ -107,6 +107,19 @@ rm -f "$REGISTRY_DIR/pane_${pane#%}"
 assert_eq "falls back when the pane was never registered" \
 	"$original" "$(bash "$STRATEGY" "$pane_pid")"
 
+run_in_pane "$claude_cmd --resume 11111111-2222-3333-4444-555555555555 --dangerously-skip-permissions 'do the task'"
+assert_eq "falls back without replaying the prompt" \
+	"$FAKE_DIR/claude - --resume 11111111-2222-3333-4444-555555555555 --dangerously-skip-permissions " \
+	"$(bash "$STRATEGY" "$pane_pid")"
+
+mkdir -p "$FAKE_DIR/projects/orig"
+: >"$FAKE_DIR/projects/orig/$SESSION_ID.jsonl"
+write_registry "$SESSION_ID" "$FAKE_DIR/projects/other/$SESSION_ID.jsonl" "$server_pid"
+run_in_pane "$claude_cmd --dangerously-skip-permissions"
+assert_eq "finds the history of a session resumed from another directory" \
+	"$FAKE_DIR/claude --resume $SESSION_ID - --dangerously-skip-permissions " \
+	"$(bash "$STRATEGY" "$pane_pid")"
+
 write_registry "$SESSION_ID" "$transcript" "$server_pid"
 run_in_pane "sleep 300"
 assert_eq "leaves a non-claude pane alone" \
