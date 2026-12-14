@@ -45,7 +45,11 @@ ends:
 3. Restore replays that line as-is.
 
 Your original flags are kept. A `--resume` or `--continue` already on the command line
-is replaced rather than stacked, so repeated restores stay clean.
+is replaced rather than stacked, so repeated restores stay clean. The prompt the pane was
+started with is dropped, so a restore doesn't send it again.
+
+Headless `claude -p` runs started from inside a pane don't register, so they can't take
+over the pane's entry.
 
 ## When it does nothing
 

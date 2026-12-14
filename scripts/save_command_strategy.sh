@@ -56,21 +56,45 @@ if [[ -z ${session_id:-} || ${server_pid:-} != "$current_server_pid" || ! -f ${t
 fi
 
 # Drop any resume/continue args already on the command line, otherwise each restore
-# stacks another --resume onto the one the previous restore wrote.
+# stacks another --resume onto the one the previous restore wrote. Also drop the prompt
+# the pane was started with: replayed next to --resume it arrives as a new message.
+#
+# A bare word belongs to the flag before it when that flag takes values, which is how
+# claude itself parses it; any other bare word is the prompt.
+single_value_flags=' --settings --model --fallback-model --permission-mode --session-id --system-prompt --system-prompt-file --append-system-prompt --append-system-prompt-file --output-format --input-format --agent --agents --name -n --setting-sources --debug-file --max-budget-usd --json-schema --effort --max-turns --permission-prompt-tool --worktree -w '
+multi_value_flags=' --add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools --mcp-config --plugin-dir --betas --file '
 rebuilt=("${argv[0]}" --resume "$session_id")
-is_value_pending=0
+is_resume_value=0
+values_left=0
+is_variadic=0
 for arg in "${argv[@]:1}"; do
-	if ((is_value_pending)); then
-		is_value_pending=0
+	if ((is_resume_value)); then
+		is_resume_value=0
 		[[ $arg != -* ]] && continue
 	fi
+	if [[ $arg != -* ]]; then
+		if ((values_left > 0)); then
+			values_left=$((values_left - 1))
+			rebuilt+=("$arg")
+		elif ((is_variadic)); then
+			rebuilt+=("$arg")
+		fi
+		continue
+	fi
+	values_left=0
+	is_variadic=0
 	case $arg in
 	--resume | -r)
-		is_value_pending=1
+		is_resume_value=1
 		continue
 		;;
 	--resume=* | --continue | -c) continue ;;
 	esac
+	if [[ $single_value_flags == *" $arg "* ]]; then
+		values_left=1
+	elif [[ $multi_value_flags == *" $arg "* ]]; then
+		is_variadic=1
+	fi
 	rebuilt+=("$arg")
 done
 

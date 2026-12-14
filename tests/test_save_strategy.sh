@@ -47,7 +47,7 @@ write_registry() { # $1=session_id $2=transcript $3=server_pid
 run_in_pane() {
 	tmux send-keys -t "$pane" C-c
 	sleep 0.4
-	printf 'exec %s\n' "$1" >"$FAKE_DIR/run.sh"
+	printf 'exec %s <%s\n' "$1" "$FAKE_DIR/sleeper.py" >"$FAKE_DIR/run.sh"
 	tmux send-keys -t "$pane" "bash $FAKE_DIR/run.sh" C-m
 	sleep 1.5
 }
@@ -64,26 +64,36 @@ assert_eq() {
 	fi
 }
 
-claude_cmd="$FAKE_DIR/claude $FAKE_DIR/sleeper.py"
+claude_cmd="$FAKE_DIR/claude -"
 
 write_registry "$SESSION_ID" "$transcript" "$server_pid"
 run_in_pane "$claude_cmd --dangerously-skip-permissions"
 assert_eq "resumes the pane's own session" \
-	"$FAKE_DIR/claude --resume $SESSION_ID $FAKE_DIR/sleeper.py --dangerously-skip-permissions " \
+	"$FAKE_DIR/claude --resume $SESSION_ID - --dangerously-skip-permissions " \
 	"$(bash "$STRATEGY" "$pane_pid")"
 
 run_in_pane "$claude_cmd --resume 11111111-2222-3333-4444-555555555555 --dangerously-skip-permissions"
 assert_eq "replaces a stale --resume instead of stacking one" \
-	"$FAKE_DIR/claude --resume $SESSION_ID $FAKE_DIR/sleeper.py --dangerously-skip-permissions " \
+	"$FAKE_DIR/claude --resume $SESSION_ID - --dangerously-skip-permissions " \
 	"$(bash "$STRATEGY" "$pane_pid")"
 
 run_in_pane "$claude_cmd --continue"
 assert_eq "replaces --continue" \
-	"$FAKE_DIR/claude --resume $SESSION_ID $FAKE_DIR/sleeper.py " \
+	"$FAKE_DIR/claude --resume $SESSION_ID - " \
+	"$(bash "$STRATEGY" "$pane_pid")"
+
+run_in_pane "$claude_cmd --settings '{\"a\":1}' --add-dir=/tmp --dangerously-skip-permissions 'do the task'"
+assert_eq "drops the prompt the pane was started with" \
+	"$FAKE_DIR/claude --resume $SESSION_ID - --settings \\{\\\"a\\\":1\\} --add-dir=/tmp --dangerously-skip-permissions " \
+	"$(bash "$STRATEGY" "$pane_pid")"
+
+run_in_pane "$claude_cmd --add-dir /a /b --model opus"
+assert_eq "keeps the values of flags that take them" \
+	"$FAKE_DIR/claude --resume $SESSION_ID - --add-dir /a /b --model opus " \
 	"$(bash "$STRATEGY" "$pane_pid")"
 
 run_in_pane "$claude_cmd --dangerously-skip-permissions"
-original="$FAKE_DIR/claude $FAKE_DIR/sleeper.py --dangerously-skip-permissions "
+original="$FAKE_DIR/claude - --dangerously-skip-permissions "
 
 write_registry "$SESSION_ID" "$transcript" 999999
 assert_eq "falls back when the registry is from another tmux server" \

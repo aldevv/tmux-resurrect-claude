@@ -9,6 +9,14 @@ source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/helpers.sh"
 
 [[ -n ${TMUX:-} && -n ${TMUX_PANE:-} ]] || exit 0
 
+# A headless `claude -p` started from inside a pane inherits that pane's TMUX_PANE.
+# Registering it would overwrite the interactive session's entry, and the next restore
+# would reopen the headless run's conversation in that pane.
+case ${CLAUDE_CODE_ENTRYPOINT:-cli} in
+cli) ;;
+*) exit 0 ;;
+esac
+
 input=$(cat)
 session_id=$(jq -r '.session_id // ""' <<<"$input" 2>/dev/null)
 transcript=$(jq -r '.transcript_path // ""' <<<"$input" 2>/dev/null)
